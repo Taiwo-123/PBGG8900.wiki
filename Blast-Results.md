@@ -1,3 +1,5 @@
+Change into the scratch directory and create a new directory to run the blast program
+
 ```
 mkdir Blast_work
 cd Blast_work

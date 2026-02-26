@@ -25,5 +25,7 @@ nano cherokee.sh
 module load Jellyfish/2.3.1-GCC-13.3.0
 jellyfish count -C -m 19 -s 4G -t 8 *.fastq -o reads.jf
 jellyfish histo reads.jf > reads.histo
+
+sbatch cherokee.sh
 ````
 Upload the read.histo file to genomescope to view the output

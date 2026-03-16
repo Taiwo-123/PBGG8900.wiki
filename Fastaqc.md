@@ -1,3 +1,6 @@
+
+[SRR7774156_2_fastqc.html](https://github.com/user-attachments/files/26030717/SRR7774156_2_fastqc.html)
+
 ````
 #!/bin/bash
 #SBATCH --job-name=fastqc_job
@@ -15,3 +18,4 @@ module load FastQC/0.12.1-Java-11
 fastqc SRR7774156_2.fastq
 
 ````
+The phred scores are below 30 which indicates poor quality. The samples may need to be sequenced again.

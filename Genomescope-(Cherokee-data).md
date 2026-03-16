@@ -1,5 +1,6 @@
 
 <img width="1748" height="844" alt="Screenshot 2026-03-16 160536" src="https://github.com/user-attachments/assets/2b5a10a1-fd97-447d-9066-f3725e22c5ad" />
+
 After logging into scratch directory, make a folder for the data.
 ````
 cd cherokee_data

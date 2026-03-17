@@ -55,7 +55,7 @@ Results are in the aligned folder
 cd aligned
 Export the "inter.hic" and "merged_nodups.txt" to local computer and upload results to https://aidenlab.org/juicebox/
 
-## Hap 2
+# Hap 2
 ```
 mkdir Hap_2
 cd Hap_2

@@ -14,4 +14,6 @@ Create a text file first (.txt), then submit a batch job (.sh)
 module load SRA-Toolkit/3.2.0-gompi-2024a
 prefetch --option-file rose_data.txt
 
+
+fasterq-dump --split-files SRR7774156.sra #to convert to fastq, then run fastqc
 ```

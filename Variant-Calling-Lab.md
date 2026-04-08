@@ -83,13 +83,17 @@ For read alignment and mapping, Submit a batch script, module load bwa and sam t
 #SBATCH --error=map.%j.err
 
 module load BWA/0.7.18-GCCcore-13.3.0
-module load SAMtools/0.1.20-GCC-11.3.0
+module load SAMtools/1.6-GCC-12.3.0
 
-bwa mem Tcacao_523_v2.Chrom.0.fa trimmed_R1.fastq trimmed_R2.fastq | samtools view -bSh -o SRR7774156_sorted.bam  #delete "| samtools view -bSh " if it doesn't work
+bwa mem Tcacao_523_v2.Chrom.0.fa trimmed_R1.fastq trimmed_R2.fastq \
+  | samtools sort -o SRR7774156_sorted.bam
+
+# Index the BAM
+samtools index SRR7774156_sorted.bam
 ```
 Convert the bam file to sam file
 ```
-
+  GNU nano 5.6.1                                           bam2samfile.sh
 #!/bin/bash
 #SBATCH --job-name=bam2sam_reads
 #SBATCH --partition=batch
@@ -109,3 +113,15 @@ samtools view -h -o SRR7774156_sorted.sam SRR7774156_sorted.bam
 samtools flagstat SRR7774156_sorted.bam > SRR7774156_flagstat.txt
 
 ```
+find out what percentage of your reads mapped
+```
+less SRR7774156_flagstat.txt
+<img width="695" height="321" alt="Screenshot 2026-04-08 121527" src="https://github.com/user-attachments/assets/4327e90c-6bcf-416f-8cf9-4ce68bc5545b" />
+```
+- Total reads:
+37646796 + 0 in total
+- Mapped reads:
+14173930 + 0 mapped
+- Percentage mapped:
+37.65%
+

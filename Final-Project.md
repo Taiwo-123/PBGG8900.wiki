@@ -94,6 +94,7 @@ do
 
     echo "Adding read group to $sample"
 
+    java -jar $EBROOTPICARD/picard.jar \
     picard AddOrReplaceReadGroups \
         I="$bam" \
         O="rg_bam/${sample}_rg.bam" \

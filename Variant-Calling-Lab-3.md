@@ -85,5 +85,6 @@ gatk VariantFiltration \
 Filter VCF for Missing data and Minor Allele Frequency
 
 ```
-
+module load BCFTools
+bcftools view -i 'F_MISSING<=0.5 && MAF>=0.05' All_sample_final_SNP.vcf -o All_Sample_50_MAF_filtered.vcf
 ```

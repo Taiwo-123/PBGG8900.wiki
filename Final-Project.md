@@ -347,3 +347,11 @@ bcftools view \
     final_snps.vcf \
     -o final_snps_50_MAF_filtered.vcf
 ```
+16. PCA
+```
+ml PLINK/2.0.0-a.6.20-gfbf-2024a
+plink --vcf final_snps_50_MAF_filtered.vcf --make-bed --out pca_data
+plink --bfile pca_data --pca 10 --out pca_results
+
+#Download pca_results.eigenvec and pca_results.eigenval for analysis in R
+```

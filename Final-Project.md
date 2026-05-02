@@ -94,14 +94,256 @@ do
 
     echo "Adding read group to $sample"
 
-    java -jar $EBROOTPICARD/picard.jar \
-    picard AddOrReplaceReadGroups \
-        I="$bam" \
-        O="rg_bam/${sample}_rg.bam" \
-        RGID="$sample" \
-        RGLB="lib1" \
-        RGPL="ILLUMINA" \
-        RGPU="unit1" \
-        RGSM="$sample"
+    java -jar $EBROOTPICARD/picard.jar AddOrReplaceReadGroups \
+    I="$bam" \
+    O="rg_bam/${sample}_rg.bam" \
+    RGID="$sample" \
+    RGLB="lib1" \
+    RGPL="ILLUMINA" \
+    RGPU="unit1" \
+    RGSM="$sample"
 done
+```
+9. Index the picard output
+```
+ml SAMtools/1.6-GCC-12.3.0
+
+for bam in rg_bam/*.bam
+do
+    echo "Indexing $bam"
+    samtools index "$bam"
+done
+```
+10. Remove and sort duplicates, then index
+```
+module load GATK/4.6.0.0-GCCcore-13.2.0-Java-17
+
+mkdir -p dedup_bam metrics
+
+for bam in rg_bam/*.bam
+do
+    sample=$(basename "$bam" .bam)
+
+    echo "Processing $sample"
+
+    gatk MarkDuplicatesSpark \
+        -I "$bam" \
+        -O dedup_bam/${sample}_dedup.bam \
+        -M metrics/${sample}_dup_metrics.txt \
+        --remove-all-duplicates true
+done
+
+#index
+ml SAMtools/1.6-GCC-12.3.0
+
+for bam in dedup_bam/*.bam
+do
+    echo "Indexing $bam"
+    samtools index "$bam"
+done
+```
+10. Alignment Matrices using Picard and calling variant
+```
+module load purge_dups/1.2.6-foss-2023b
+module load picard/3.3.0-Java-17
+
+mkdir -p alignment_metrics
+
+for bam in dedup_bam/*.bam
+do
+    sample=$(basename "$bam" .bam)
+
+    echo "Collecting metrics for $sample"
+
+    java -jar $EBROOTPICARD/picard.jar CollectAlignmentSummaryMetrics \
+        R=Lst.genome.fasta \
+        I="$bam" \
+        O=alignment_metrics/${sample}_alignment_metrics.txt
+done
+
+module load GATK/4.6.0.0-GCCcore-13.2.0-Java-17
+module load SAMtools/1.6-GCC-12.3.0
+
+gatk CreateSequenceDictionary -R Lst.genome.fasta
+samtools faidx Lst.genome.fasta
+
+mkdir -p variants
+
+for bam in dedup_bam/*.bam
+do
+    sample=$(basename "$bam" .bam)
+
+    echo "Calling variants for $sample"
+
+    gatk HaplotypeCaller \
+        -R Lst.genome.fasta \
+        -I "$bam" \
+        -O variants/${sample}.g.vcf \
+        -ERC GVCF
+done
+```
+11. Extract SNPs and INDELS, then filter
+```
+gatk CombineGVCFs \
+    -R Lst.genome.fasta \
+    $(for f in variants/*.g.vcf; do echo "--variant $f"; done) \
+    -O combined.g.vcf
+
+gatk GenotypeGVCFs \
+    -R Lst.genome.fasta \
+    -V combined.g.vcf \
+    -O raw_variants.vcf
+
+gatk SelectVariants \
+    -R Lst.genome.fasta \
+    -V raw_variants.vcf \
+    --select-type-to-include SNP \
+    -O raw_snps.vcf
+
+gatk SelectVariants \
+    -R Lst.genome.fasta \
+    -V raw_variants.vcf \
+    --select-type-to-include INDEL \
+    -O raw_indels.vcf
+
+gatk VariantFiltration \
+    -R Lst.genome.fasta \
+    -V raw_snps.vcf \
+    -O filtered_snps.vcf \
+    -filter-name "QD_filter" -filter "QD < 2.0" \
+    -filter-name "FS_filter" -filter "FS > 60.0" \
+    -filter-name "MQ_filter" -filter "MQ < 40.0" \
+    -filter-name "SOR_filter" -filter "SOR > 4.0"
+
+gatk VariantFiltration \
+    -R Lst.genome.fasta \
+    -V raw_indels.vcf \
+    -O filtered_indels.vcf \
+    -filter-name "QD_filter" -filter "QD < 2.0" \
+    -filter-name "FS_filter" -filter "FS > 200.0" \
+    -filter-name "SOR_filter" -filter "SOR > 10.0"
+```
+12. Remove filtered variants, base calibration, apply base calibration
+```
+gatk SelectVariants \
+    --exclude-filtered \
+    -V filtered_snps.vcf \
+    -O re_filtered_snps.vcf
+
+gatk SelectVariants \
+    --exclude-filtered \
+    -V filtered_indels.vcf \
+    -O re_filtered_indels.vcf
+
+mkdir -p Final_BR_reads
+
+for bam in dedup_bam/*.bam
+do
+    sample=$(basename "$bam" .bam)
+
+    echo "Recalibrating $sample"
+
+    gatk BaseRecalibrator \
+        -R Lst.genome.fasta \
+        -I "$bam" \
+        --known-sites re_filtered_snps.vcf \
+        --known-sites re_filtered_indels.vcf \
+        -O ${sample}_Recal.table
+
+    gatk ApplyBQSR \
+        -R Lst.genome.fasta \
+        -I "$bam" \
+        -bqsr ${sample}_Recal.table \
+        -O Final_BR_reads/${sample}.bam
+
+done
+```
+12. Variant calling, joint genotyping 
+```
+#!/bin/bash
+#SBATCH --job-name=HC_array
+#SBATCH --partition=batch
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=tea67216@uga.edu
+#SBATCH --ntasks=1
+#SBATCH --mem=32gb
+#SBATCH --time=12:00:00
+#SBATCH --array=1-76
+#SBATCH --output=HC_%A_%a.out
+#SBATCH --error=HC_%A_%a.err
+
+module load GATK/4.6.0.0-GCCcore-13.2.0-Java-17
+
+# Read the sample name for this array index
+sample=$(sed -n "${SLURM_ARRAY_TASK_ID}p" sample_list.txt)
+
+echo "Running HaplotypeCaller for sample: $sample"
+
+mkdir -p new_gvcfs
+
+gatk HaplotypeCaller \
+    -R Lst.genome.fasta \
+    -I Final_BR_reads/${sample}.bam \
+    -O new_gvcfs/${sample}.g.vcf \
+    -ERC GVCF
+
+gatk CombineGVCFs \
+    -R Lst.genome.fasta \
+    $(for f in new_gvcfs/*.g.vcf; do echo "--variant $f"; done) \
+    -O combined_BQSR.g.vcf
+
+```
+13. Re-extract SNPs and Indels, Re-filter SNPs and Indels
+```
+gatk SelectVariants \
+    -R Lst.genome.fasta \
+    -V raw_variants_BQSR.vcf \
+    --select-type-to-include SNP \
+    -O raw_snps_BQSR.vcf
+
+gatk SelectVariants \
+    -R Lst.genome.fasta \
+    -V raw_variants_BQSR.vcf \
+    --select-type-to-include INDEL \
+    -O raw_indels_BQSR.vcf
+
+gatk VariantFiltration \
+    -R Lst.genome.fasta \
+    -V raw_snps_BQSR.vcf \
+    -O filtered_snps_BQSR.vcf \
+    -filter-name "QD_filter" -filter "QD < 2.0" \
+    -filter-name "FS_filter" -filter "FS > 60.0" \
+    -filter-name "MQ_filter" -filter "MQ < 40.0" \
+    -filter-name "SOR_filter" -filter "SOR > 4.0"
+
+gatk VariantFiltration \
+    -R Lst.genome.fasta \
+    -V raw_indels_BQSR.vcf \
+    -O filtered_indels_BQSR.vcf \
+    -filter-name "QD_filter" -filter "QD < 2.0" \
+    -filter-name "FS_filter" -filter "FS > 200.0" \
+    -filter-name "SOR_filter" -filter "SOR > 10.0"
+```
+14. Remove filtered variants
+```
+module load GATK/4.6.0.0-GCCcore-13.2.0-Java-17
+
+gatk SelectVariants \
+    --exclude-filtered \
+    -V filtered_snps_BQSR.vcf \
+    -O final_snps.vcf
+
+gatk SelectVariants \
+    --exclude-filtered \
+    -V filtered_indels_BQSR.vcf \
+    -O final_indels.vcf
+```
+15. Filter VCF for Missing data and Minor Allele Frequency
+```
+module load BCFtools/1.6-foss-2023a
+
+bcftools view \
+    -i 'F_MISSING<=0.5 && MAF>=0.05' \
+    final_snps.vcf \
+    -o final_snps_50_MAF_filtered.vcf
 ```

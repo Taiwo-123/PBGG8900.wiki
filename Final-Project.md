@@ -76,6 +76,9 @@ do
     sample=$(basename "$bam" .bam)
     samtools flagstat "$bam" > ${sample}_flagstat.txt
 done
+
+<img width="349" height="179" alt="Screenshot 2026-05-03 151949" src="https://github.com/user-attachments/assets/f3fffd47-5890-4b19-a6ce-bf0309ef07f4" /> 
+#most samples demonstrated alignment rates greater than 90%
 ```
 7. Make new directory for GATK, copy the bam files
 ```
@@ -354,4 +357,41 @@ plink --vcf final_snps_50_MAF_filtered.vcf --make-bed --out pca_data
 plink --bfile pca_data --pca 10 --out pca_results
 
 #Download pca_results.eigenvec and pca_results.eigenval for analysis in R
+
+setwd("C:/Users/ebuna/OneDrive - University of Georgia/PBGG/")
+# Load eigenvectors
+evec <- read.table("pca_results.eigenvec", header=FALSE)
+# Load eigenvalues
+eval <- read.table("pca_results.eigenval", header=FALSE)
+# Calculate percent variance
+variance <- eval$V1 / sum(eval$V1) * 100
+
+png("PCA_plot.png", width=800, height=600)
+
+plot(evec$V3, evec$V4,
+     xlab=paste0("PC1 (", round(variance[1], 2), "%)"),
+     ylab=paste0("PC2 (", round(variance[2], 2), "%)"),
+     pch=19, col="blue")
+
+dev.off()
+<img width="800" height="600" alt="PCA_plot" src="https://github.com/user-attachments/assets/a7ca6c4a-02f8-47ff-8955-40e558c0cb85" />
+
+```
+17. Phylogenetic tree; convert vcf to tree compatible alignment
+```
+module load BCFtools/1.6-foss-2023a
+
+bcftools view -Oz -o final_snps_50_MAF_filtered.vcf.gz final_snps_50_MAF_filtered.vcf
+bcftools index final_snps_50_MAF_filtered.vcf.gz
+
+bcftools consensus \
+    -f Lst.genome.fasta \
+    final_snps_50_MAF_filtered.vcf.gz \
+    > final_snps.fasta
+
+#run fasttree
+ml FastTree/2.1.11-GCCcore-13.2.0
+FastTree -gtr -gamma final_snps.fasta > final_snps.tree
+
+#Export "final_snps.tree" onto local computer and view on iTOL
 ```

@@ -1,4 +1,4 @@
-1. Copy the data set into new working directory
+![alt](url)1. Copy the data set into new working directory
 ```
 cp -r /work/pbgg8900/instructor_data/Final_Exam_Data_PBGG8900 .
 ```
@@ -376,7 +376,6 @@ plot(evec$V3, evec$V4,
 dev.off()
 <img width="800" height="600" alt="PCA_plot" src="https://github.com/user-attachments/assets/a7ca6c4a-02f8-47ff-8955-40e558c0cb85" />
 
-```
 17. Phylogenetic tree; convert vcf to tree compatible alignment
 ```
 module load BCFtools/1.6-foss-2023a
